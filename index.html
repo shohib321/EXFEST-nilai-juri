@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=yes">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS (XLSX) untuk export excel -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <style>
+    body { background: #f3f4f6; font-family: system-ui, -apple-system, sans-serif; }
+    .card-hover { transition: all 0.15s ease; }
+    .modal-content { max-height: 85vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    input[type=number]::-webkit-inner-spin-button, 
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+    /* tabel rekap responsif */
+    .table-rekap { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
+    .table-rekap th { background: #e0e7ff; position: sticky; top: 0; }
+    .table-rekap th, .table-rekap td { border: 1px solid #d1d5db; padding: 0.5rem; text-align: left; }
+    .table-rekap td:first-child { font-weight: 600; background-color: #f9fafb; }
+  </style>
+  <title>EXFEST 2026 – Penilaian & Peringkat</title>
+</head>
+<body class="bg-gray-100 p-2 md:p-4 antialiased">
+
+  <div class="max-w-6xl mx-auto">
+
+    <!-- header -->
+    <div class="bg-gradient-to-r from-indigo-700 to-purple-700 text-white rounded-2xl shadow-lg p-5 mb-4">
+      <h1 class="text-2xl font-extrabold text-center tracking-tight">EXFEST 2026</h1>
+      <p class="text-center text-indigo-100 text-sm mt-1 font-medium">Penilaian Naskah – Babak Penyisihan + Peringkat</p>
+    </div>
+
+    <!-- STATISTIK jumlah kategori & jenjang -->
+    <div id="statistikContainer" class="grid grid-cols-2 gap-3 mb-4"></div>
+
+    <!-- FILTER + TOMBOL EXPORT -->
+    <div class="bg-white rounded-xl shadow p-4 mb-4">
+      <div class="grid grid-cols-2 gap-2">
+        <select id="filterKategori" class="border border-gray-300 p-2.5 rounded-xl text-sm bg-gray-50 focus:ring-2 focus:ring-indigo-200 outline-none">
+          <option value="">Semua Kategori</option>
+        </select>
+        <select id="filterJenjang" class="border border-gray-300 p-2.5 rounded-xl text-sm bg-gray-50 focus:ring-2 focus:ring-indigo-200 outline-none">
+          <option value="">Semua Jenjang</option>
+        </select>
+        <select id="sort" class="border border-gray-300 p-2.5 rounded-xl text-sm bg-gray-50 focus:ring-2 focus:ring-indigo-200 outline-none col-span-2">
+          <option value="baru">📅 Terbaru (Input)</option>
+          <option value="lama">📅 Terlama</option>
+        </select>
+      </div>
+      <!-- tombol export -->
+      <div class="flex flex-wrap gap-2 mt-4">
+        <button id="exportWordBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex-1">📄 Export Word (Rekap All)</button>
+        <button id="exportExcelBtn" class="bg-green-700 hover:bg-green-800 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex-1">📊 Export Excel (Peringkat)</button>
+      </div>
+    </div>
+
+    <!-- LIST PESERTA CARD (tampilan mobile friendly) -->
+    <div id="listPeserta" class="grid gap-4 md:grid-cols-2"></div>
+
+    <!-- MODAL NILAI (sudah dioptimasi scroll) -->
+    <div id="modalNilai" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2" onclick="if(event.target===this) tutupModal()">
+      <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl modal-content border border-gray-200" onclick="event.stopPropagation()">
+        <div class="sticky top-0 bg-white border-b border-gray-200 p-4 rounded-t-2xl flex justify-between items-center">
+          <h2 id="judulModal" class="text-lg font-bold text-gray-800 truncate pr-2"></h2>
+          <button onclick="tutupModal()" class="text-gray-500 hover:text-gray-700 text-3xl leading-6">&times;</button>
+        </div>
+        <div class="p-4 space-y-4 text-sm">
+          <p class="text-xs text-gray-500 italic">* Isi sesuai pedoman (0‑maks)</p>
+          <div class="grid gap-3">
+            <div class="bg-gray-50 p-3 rounded-xl">
+              <label class="font-semibold">📄 Tata Tulis (0-10)</label>
+              <input id="nilaiTata" type="number" min="0" max="10" step="0.1" class="w-full border p-3 rounded-xl bg-white text-base">
+            </div>
+            <div class="bg-gray-50 p-3 rounded-xl">
+              <label class="font-semibold">🏷️ Judul (0-5)</label>
+              <input id="nilaiJudul" type="number" min="0" max="5" step="0.1" class="w-full border p-3 rounded-xl bg-white">
+            </div>
+            <div class="bg-gray-50 p-3 rounded-xl">
+              <label class="font-semibold">🔖 Abstrak (0-5)</label>
+              <input id="nilaiAbstrak" type="number" min="0" max="5" step="0.1" class="w-full border p-3 rounded-xl bg-white">
+            </div>
+            <div class="bg-gray-50 p-3 rounded-xl">
+              <label class="font-semibold">📌 Latar Belakang (0-30)</label>
+              <input id="nilaiLatar" type="number" min="0" max="30" step="0.1" class="w-full border p-3 rounded-xl bg-white">
+            </div>
+            <div class="bg-gray-50 p-3 rounded-xl">
+              <label class="font-semibold">📊 Hasil & Pembahasan (0-30)</label>
+              <input id="nilaiHasil" type="number" min="0" max="30" step="0.1" class="w-full border p-3 rounded-xl bg-white">
+            </div>
+            <div class="bg-gray-50 p-3 rounded-xl">
+              <label class="font-semibold">✅ Simpulan (0-5)</label>
+              <input id="nilaiSimpulan" type="number" min="0" max="5" step="0.1" class="w-full border p-3 rounded-xl bg-white">
+            </div>
+            <div class="bg-gray-50 p-3 rounded-xl">
+              <label class="font-semibold">📚 Daftar Pustaka (0-10)</label>
+              <input id="nilaiPustaka" type="number" min="0" max="10" step="0.1" class="w-full border p-3 rounded-xl bg-white">
+            </div>
+          </div>
+        </div>
+        <div class="sticky bottom-0 bg-white border-t border-gray-200 p-3 rounded-b-2xl flex gap-2">
+          <button id="btnSimpan" class="flex-1 bg-green-600 hover:bg-green-700 text-white py-3 rounded-xl font-semibold">💾 Simpan</button>
+          <button onclick="tutupModal()" class="flex-1 bg-gray-400 hover:bg-gray-500 text-white py-3 rounded-xl font-semibold">✖ Batal</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzaNEz9QaC7nThVFyKbBJH8hR6-zqK8tzYJNamBbBJXUIJbJnAouKTIfIBhhJymOfwoPg/exec";
+    let peserta = [];
+    let nilai = {};
+    let aktif = {};
+
+    async function loadData() {
+      try {
+        const res = await fetch(SCRIPT_URL);
+        const json = await res.json();
+        peserta = json.peserta || [];
+        nilai = json.nilai || {};
+        renderStatistik();
+        renderFilter();
+        renderCard();
+      } catch (e) {
+        alert("Gagal memuat data. Periksa koneksi.");
+      }
+    }
+    loadData();
+
+    // Statistik
+    function renderStatistik() {
+      const statEl = document.getElementById("statistikContainer");
+      if (!peserta.length) { statEl.innerHTML = `<div class="col-span-2 bg-white p-3 rounded-xl text-gray-500">Memuat...</div>`; return; }
+      const kategoriCount = {}, jenjangCount = {};
+      peserta.forEach(p => { kategoriCount[p.kategori] = (kategoriCount[p.kategori]||0)+1; jenjangCount[p.jenjang] = (jenjangCount[p.jenjang]||0)+1; });
+      let kategoriHtml = '', jenjangHtml = '';
+      for (let [k,v] of Object.entries(kategoriCount)) kategoriHtml += `<span class="bg-indigo-50 px-2 py-0.5 rounded-full text-xs">${k}: ${v}</span>`;
+      for (let [j,v] of Object.entries(jenjangCount)) jenjangHtml += `<span class="bg-purple-50 px-2 py-0.5 rounded-full text-xs">${j}: ${v}</span>`;
+      statEl.innerHTML = `
+        <div class="bg-white p-3 rounded-xl shadow-sm border-l-4 border-indigo-400"><p class="text-xs text-gray-500 mb-1">🗂️ Kategori</p><div class="flex flex-wrap gap-1">${kategoriHtml}</div></div>
+        <div class="bg-white p-3 rounded-xl shadow-sm border-l-4 border-purple-400"><p class="text-xs text-gray-500 mb-1">🎓 Jenjang</p><div class="flex flex-wrap gap-1">${jenjangHtml}</div></div>
+      `;
+    }
+
+    function renderFilter() {
+      const kategori = [...new Set(peserta.map(p=>p.kategori).filter(Boolean))];
+      const jenjang = [...new Set(peserta.map(p=>p.jenjang).filter(Boolean))];
+      const fk = document.getElementById("filterKategori"), fj = document.getElementById("filterJenjang");
+      fk.innerHTML = '<option value="">Semua Kategori</option>';
+      fj.innerHTML = '<option value="">Semua Jenjang</option>';
+      kategori.forEach(k=>fk.innerHTML+=`<option>${k}</option>`);
+      jenjang.forEach(j=>fj.innerHTML+=`<option>${j}</option>`);
+    }
+
+    document.getElementById("filterKategori").onchange = renderCard;
+    document.getElementById("filterJenjang").onchange = renderCard;
+    document.getElementById("sort").onchange = renderCard;
+
+    function getDriveID(url) { if(!url) return ""; let a=url.match(/\/d\/(.*?)\//); return a ? a[1] : (url.match(/id=(.*)/)?.[1] || ""); }
+
+    // Hitung total per ketua per juri (rata2 dua juri? di sini kita pakai penjumlahan J1+J2 sebagai total kelompok)
+    function hitungTotalPeserta(ketua) {
+      const j1 = nilai[ketua + "_Juri 1"] || {};
+      const j2 = nilai[ketua + "_Juri 2"] || {};
+      // komponen per aspek (jika ingin total masing-masing juri dijumlah)
+      const tata = (j1.tata||0) + (j2.tata||0);
+      const judul = (j1.judul||0)+(j2.judul||0);
+      const abstrak = (j1.abstrak||0)+(j2.abstrak||0);
+      const latar = (j1.latar||0)+(j2.latar||0);
+      const hasil = (j1.hasil||0)+(j2.hasil||0);
+      const simpulan = (j1.simpulan||0)+(j2.simpulan||0);
+      const pustaka = (j1.pustaka||0)+(j2.pustaka||0);
+      const total = tata+judul+abstrak+latar+hasil+simpulan+pustaka;
+      return { tata, judul, abstrak, latar, hasil, simpulan, pustaka, total };
+    }
+
+    // Render card
+    function renderCard() {
+      let data = [...peserta];
+      const fk = document.getElementById("filterKategori").value;
+      const fj = document.getElementById("filterJenjang").value;
+      const s = document.getElementById("sort").value;
+      if (fk) data = data.filter(d=>d.kategori==fk);
+      if (fj) data = data.filter(d=>d.jenjang==fj);
+      if (s=="baru") data.reverse();
+
+      const container = document.getElementById("listPeserta");
+      container.innerHTML = "";
+      if (!data.length) { container.innerHTML = '<div class="bg-white p-6 rounded-2xl text-center text-gray-400 col-span-2">Tidak ada peserta</div>'; return; }
+
+      data.forEach(d=>{
+        const id = getDriveID(d.artikel);
+        const tot = hitungTotalPeserta(d.ketua);
+        card = document.createElement("div");
+        card.className = "bg-white p-4 rounded-2xl shadow-md border border-gray-200 card-hover";
+        card.innerHTML = `
+          <div class="flex justify-between items-start">
+            <div><p class="font-bold text-gray-800 text-lg">${d.ketua||'-'}</p><p class="text-xs text-gray-500">${d.instansi||''}</p></div>
+            <span class="bg-indigo-100 text-indigo-800 text-xs px-2 py-1 rounded-full">${d.kategori||'?'}</span>
+          </div>
+          <p class="text-xs mt-1"><span class="bg-gray-100 px-2 py-0.5 rounded-full">${d.jenjang||'?'}</span></p>
+          <div class="mt-3 bg-gray-50 p-2 rounded-xl text-sm flex justify-between">
+            <span>Juri1: <b>${(nilai[d.ketua+"_Juri 1"]?.total||0)}</b></span>
+            <span>Juri2: <b>${(nilai[d.ketua+"_Juri 2"]?.total||0)}</b></span>
+            <span>Total: <b class="text-green-700">${tot.total}</b></span>
+          </div>
+          <iframe class="w-full h-40 md:h-48 mt-3 rounded-xl border bg-gray-100" src="https://drive.google.com/file/d/${id}/preview" loading="lazy"></iframe>
+          <div class="grid grid-cols-2 gap-2 mt-3">
+            <a href="${d.pernyataan}" target="_blank" class="bg-blue-600 text-white text-center py-2.5 rounded-xl text-sm">📄 Pernyataan</a>
+            <a href="${d.logbook}" target="_blank" class="bg-indigo-600 text-white text-center py-2.5 rounded-xl text-sm">📘 Logbook</a>
+          </div>
+          <div class="grid grid-cols-2 gap-2 mt-3">
+            <button class="btnNilai bg-green-600 text-white py-2.5 rounded-xl text-sm" data-kategori="${d.kategori}" data-jenjang="${d.jenjang}" data-ketua="${d.ketua}" data-instansi="${d.instansi}" data-juri="Juri 1">⭐ Juri 1</button>
+            <button class="btnNilai bg-emerald-700 text-white py-2.5 rounded-xl text-sm" data-kategori="${d.kategori}" data-jenjang="${d.jenjang}" data-ketua="${d.ketua}" data-instansi="${d.instansi}" data-juri="Juri 2">🌟 Juri 2</button>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+      document.querySelectorAll(".btnNilai").forEach(btn => { btn.onclick = function(){ bukaModal(this.dataset.kategori,this.dataset.jenjang,this.dataset.ketua,this.dataset.instansi,this.dataset.juri); }; });
+    }
+
+    // Modal
+    function bukaModal(kategori,jenjang,ketua,instansi,juri) {
+      aktif={kategori,jenjang,ketua,instansi,juri};
+      document.getElementById("judulModal").innerText = ketua + " — " + juri;
+      const n = nilai[ketua+"_"+juri] || {};
+      document.getElementById("nilaiTata").value = n.tata||"";
+      document.getElementById("nilaiJudul").value = n.judul||"";
+      document.getElementById("nilaiAbstrak").value = n.abstrak||"";
+      document.getElementById("nilaiLatar").value = n.latar||"";
+      document.getElementById("nilaiHasil").value = n.hasil||"";
+      document.getElementById("nilaiSimpulan").value = n.simpulan||"";
+      document.getElementById("nilaiPustaka").value = n.pustaka||"";
+      document.getElementById("modalNilai").classList.remove("hidden");
+    }
+    window.tutupModal = ()=> document.getElementById("modalNilai").classList.add("hidden");
+
+    function validasi() {
+      if (document.getElementById("nilaiTata").value>10) return alert("Tata Tulis maks 10");
+      if (document.getElementById("nilaiJudul").value>5) return alert("Judul maks 5");
+      if (document.getElementById("nilaiAbstrak").value>5) return alert("Abstrak maks 5");
+      if (document.getElementById("nilaiLatar").value>30) return alert("Latar maks 30");
+      if (document.getElementById("nilaiHasil").value>30) return alert("Hasil maks 30");
+      if (document.getElementById("nilaiSimpulan").value>5) return alert("Simpulan maks 5");
+      if (document.getElementById("nilaiPustaka").value>10) return alert("Pustaka maks 10");
+      return true;
+    }
+    document.getElementById("btnSimpan").onclick = async function() {
+      if (!validasi()) return;
+      await fetch(SCRIPT_URL, {
+        method:"POST",
+        body: JSON.stringify({ kategori:aktif.kategori, jenjang:aktif.jenjang, ketua:aktif.ketua, instansi:aktif.instansi,
+          tata:document.getElementById("nilaiTata").value||0, judul:document.getElementById("nilaiJudul").value||0,
+          abstrak:document.getElementById("nilaiAbstrak").value||0, latar:document.getElementById("nilaiLatar").value||0,
+          hasil:document.getElementById("nilaiHasil").value||0, simpulan:document.getElementById("nilaiSimpulan").value||0,
+          pustaka:document.getElementById("nilaiPustaka").value||0, juri:aktif.juri })
+      });
+      alert("Nilai tersimpan");
+      tutupModal();
+      loadData();
+    };
+
+    // ==================== FITUR REKAP + EXPORT ====================
+
+    // Menyusun data lengkap dengan nilai tiap aspek (gabungan dua juri)
+    function buildRekapPeserta() {
+      return peserta.map(p => {
+        const { tata, judul, abstrak, latar, hasil, simpulan, pustaka, total } = hitungTotalPeserta(p.ketua);
+        return {
+          kategori: p.kategori,
+          jenjang: p.jenjang,
+          ketua: p.ketua,
+          instansi: p.instansi,
+          tata, judul, abstrak, latar, hasil, simpulan, pustaka, total
+        };
+      });
+    }
+
+    // Export Word (semua data mentah, tanpa pengelompokan khusus)
+    document.getElementById("exportWordBtn").addEventListener("click", ()=>{
+      const rekap = buildRekapPeserta();
+      let html = `
+        <html><head><meta charset="UTF-8"><title>Rekap Nilai EXFEST 2026</title>
+        <style>table { border-collapse: collapse; width:100%; } th,td { border:1px solid #aaa; padding:6px; } th { background:#ddd; } </style>
+        </head><body>
+        <h2>REKAP NILAI EXFEST 2026 (Semua Peserta)</h2>
+        <table><thead><tr><th>Kategori</th><th>Jenjang</th><th>Ketua</th><th>Instansi</th>
+        <th>Tata Tulis</th><th>Judul</th><th>Abstrak</th><th>Latar</th><th>Hasil</th><th>Simpulan</th><th>Pustaka</th><th>Total</th></tr></thead><tbody>
+      `;
+      rekap.forEach(r => {
+        html += `<tr><td>${r.kategori}</td><td>${r.jenjang}</td><td>${r.ketua}</td><td>${r.instansi}</td>
+        <td>${r.tata}</td><td>${r.judul}</td><td>${r.abstrak}</td><td>${r.latar}</td><td>${r.hasil}</td>
+        <td>${r.simpulan}</td><td>${r.pustaka}</td><td>${r.total}</td></tr>`;
+      });
+      html += `</tbody></table></body></html>`;
+      const blob = new Blob([html], {type: "application/msword"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "Rekap_EXFEST_2026.doc";
+      a.click();
+    });
+
+    // Export Excel dengan pengelompokan: Jenjang → Kategori → urut total tertinggi, tambah peringkat
+    document.getElementById("exportExcelBtn").addEventListener("click", ()=>{
+      const rekap = buildRekapPeserta();
+      // 1) Urut berdasarkan jenjang, kategori, total descending
+      const grouped = {};
+      // Pertama kelompokkan jenjang
+      const jenjangList = [...new Set(rekap.map(r=>r.jenjang))];
+      // Siapkan worksheet data
+      let finalData = [];
+      
+      jenjangList.sort().forEach(jen => {
+        const perJenjang = rekap.filter(r => r.jenjang === jen);
+        const kategoriList = [...new Set(perJenjang.map(r=>r.kategori))];
+        kategoriList.sort().forEach(kat => {
+          const perKategori = perJenjang.filter(r => r.kategori === kat);
+          // urut total descending
+          perKategori.sort((a,b)=> b.total - a.total);
+          // tambah peringkat dalam kategori ini
+          perKategori.forEach((item, idx) => {
+            finalData.push({
+              Peringkat: idx + 1,
+              Jenjang: item.jenjang,
+              Kategori: item.kategori,
+              Ketua: item.ketua,
+              Instansi: item.instansi,
+              TataTulis: item.tata,
+              Judul: item.judul,
+              Abstrak: item.abstrak,
+              LatarBelakang: item.latar,
+              HasilPembahasan: item.hasil,
+              Simpulan: item.simpulan,
+              Pustaka: item.pustaka,
+              Total: item.total
+            });
+          });
+        });
+      });
+
+      // Buat worksheet dengan SheetJS
+      const ws = XLSX.utils.json_to_sheet(finalData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Peringkat");
+      XLSX.writeFile(wb, "Peringkat_EXFEST_2026.xlsx");
+    });
+
+  </script>
+</body>
+</html>
